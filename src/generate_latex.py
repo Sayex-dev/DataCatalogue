@@ -553,7 +553,15 @@ def generate_artifact_entry(artifact, bilder_dir, chapter='',
     # Content of the breakable variant: the same title, metadata and figures in
     # the same two columns (paracol instead of minipages), so a long entry
     # keeps its layout and still continues on the next page.
-    flow_body = [f'\\artifacttitle{{{kn}}}{{{artifact_name}}}']
+    #
+    # The title is boxed for the same reason as in the paged variant: emitted
+    # bare at the top of a page, the paragraph start glue above it belongs to
+    # the page and is discarded, so the title moves up onto the header rule.
+    # Inside a box the lead is kept, and the title starts at the same height on
+    # both paths.
+    flow_title = (f'\\label{{art:{label}}}' if label else '')
+    flow_title += f'\\artifacttitle{{{kn}}}{{{artifact_name}}}'
+    flow_body = [r'\vbox{' + flow_title + '}']
     flow_body.append(
         '\n'.join(_flow_layout(meta_content, desc_content, image_block,
                                wide_description))
@@ -609,7 +617,7 @@ def generate_artifact_entry(artifact, bilder_dir, chapter='',
     lines.append(r'\ifnum\count255=0\relax')
     lines.append(r'  \vbox{\box0}%')
     lines.append(r'\else')
-    lines.append(f'  \\label{{art:{label}}}' if label else r'  % no label')
+    # The label is part of the flow title box above, so it is not repeated.
     lines.extend(flow_body)
     lines.append(r'\fi')
     lines.append(r'\endgroup')
