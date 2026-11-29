@@ -268,12 +268,23 @@ def format_entry_fields(artifact):
 STACKED_FIELDS = {'Grösse'}
 
 
-def format_location_table(artifact):
+# Vertical space kept free before the location table: heading, column header
+# and the first row (which wraps to several lines in the Ort column). A
+# longtable only keeps its own head with the first row, so without this
+# reservation the heading can be left alone at the bottom of a page while the
+# table starts on the next one.
+LOCATION_TABLE_RESERVE = '4cm'
+
+
+def format_location_table(artifact, reserve_space=False):
     """
     Chronological location history as a fixed-width longtable.
 
     A longtable breaks across pages, so a very detailed object (one has 30+
     provenance rows) no longer loses every row below the page bottom.
+
+    reserve_space is set for entries emitted breakably: the heading is then
+    preceded by a page break check, so it cannot be orphaned above the table.
     """
     locations = artifact.get('all_locations', [])
     if not locations:
@@ -333,13 +344,20 @@ def format_location_table(artifact):
     # A long provenance history (one object can have 30+ rows) must be able to
     # break across pages, otherwise every row below the page bottom is lost.
     # The column header is repeated after a break.
-    lines = [
+    lines = []
+    if reserve_space:
+        # Break before the heading when the table would not fit below it.
+        # \catalogbreak is a no-op on a fresh page, so no blank page appears.
+        lines.append(r'\catalogbreak{' + LOCATION_TABLE_RESERVE + '}')
+    lines.extend([
         r'\vspace{6pt}',
         r'\noindent{\sffamily\fontsize{12pt}{14.5pt}\selectfont\bfseries'
         r'\color{metagray}Standortverlauf\par}',
         r'\vspace{6pt}',
         r'\rowcolors{2}{zebra}{white}',
         r'{\sffamily\fontsize{11pt}{13.5pt}\selectfont\color{metagray}',
+        # The heading must not be separated from the table it introduces.
+        r'\nobreak',
         r'\begin{longtable}{' + spec + '}',
         r'\rowcolor{white}',
         header,
@@ -349,7 +367,7 @@ def format_location_table(artifact):
         header,
         r'\midrule',
         r'\endhead',
-    ]
+    ])
     lines.extend(rows)
     lines.extend([
         r'\bottomrule',
@@ -542,7 +560,9 @@ def generate_artifact_entry(artifact, bilder_dir, chapter='',
     )
     if table:
         flow_body.append('')
-        flow_body.append(table)
+        # Emitted breakably, the table can start at the bottom of a page and
+        # leave its heading behind. Reserve the space for heading and header.
+        flow_body.append(format_location_table(artifact, reserve_space=True))
 
     # Entries are kept as a whole unit on one page when they fit. An entry
     # taller than the page cannot be kept together, and boxing it would only
