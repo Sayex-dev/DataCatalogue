@@ -27,6 +27,7 @@ UNICODE_REPLACEMENTS = {
     '\u2264': r'\(\leq\)',        # ≤
     '\u2265': r'\(\geq\)',        # ≥
     '\u00a0': '~',                # non-breaking space
+    '\u00a9': r'\textcopyright{}',  # ©
 }
 
 # Characters the T1/tgtermes font set can render directly.
@@ -133,6 +134,25 @@ def find_image_file(img_name, bilder_dir):
                 return os.path.join(bilder_dir, fname)
 
     return None
+
+
+def latex_path_escape(path):
+    r"""
+    Escape a file name for \includegraphics.
+
+    A literal space ends the argument, so it must become '\space'. A control
+    space ('\ ') is not usable here: with this preamble it breaks the file
+    lookup, and '\space' is expanded correctly by the graphics package.
+    """
+    out = []
+    for ch in path:
+        if ch == ' ':
+            out.append(r'\space ')
+        elif ch in '#%&_{}':
+            out.append('\\' + ch)
+        else:
+            out.append(ch)
+    return ''.join(out)
 
 
 def split_references(value):
@@ -250,10 +270,10 @@ STACKED_FIELDS = {'Grösse'}
 
 def format_location_table(artifact):
     """
-    Chronological location history as a fixed-width tabular.
+    Chronological location history as a fixed-width longtable.
 
-    A tabular (not longtable) keeps the whole table on one page, which lets
-    the entry's height be measured; at most 7 rows this always fits.
+    A longtable breaks across pages, so a very detailed object (one has 30+
+    provenance rows) no longer loses every row below the page bottom.
     """
     locations = artifact.get('all_locations', [])
     if not locations:
@@ -310,25 +330,31 @@ def format_location_table(artifact):
         header = (r'\tablehead{Sammlung} & \tablehead{von} & \tablehead{bis} '
                   r'& \tablehead{Sammler} \\')
 
+    # A long provenance history (one object can have 30+ rows) must be able to
+    # break across pages, otherwise every row below the page bottom is lost.
+    # The column header is repeated after a break.
     lines = [
-        r'\begin{samepage}',
         r'\vspace{6pt}',
-        r'{\sffamily\fontsize{12pt}{14.5pt}\selectfont\bfseries\color{metagray}'
-        r'Standortverlauf\par}',
-        #r'\vspace{6pt}',
-        r'{\sffamily\fontsize{11pt}{13.5pt}\selectfont\color{metagray}',
+        r'\noindent{\sffamily\fontsize{12pt}{14.5pt}\selectfont\bfseries'
+        r'\color{metagray}Standortverlauf\par}',
+        r'\vspace{6pt}',
         r'\rowcolors{2}{zebra}{white}',
-        r'\begin{tabular}{' + spec + '}',
+        r'{\sffamily\fontsize{11pt}{13.5pt}\selectfont\color{metagray}',
+        r'\begin{longtable}{' + spec + '}',
         r'\rowcolor{white}',
         header,
         r'\midrule',
+        r'\endfirsthead',
+        r'\rowcolor{white}',
+        header,
+        r'\midrule',
+        r'\endhead',
     ]
     lines.extend(rows)
     lines.extend([
         r'\bottomrule',
-        r'\end{tabular}',
+        r'\end{longtable}',
         r'}',
-        r'\end{samepage}',
     ])
     return '\n'.join(lines)
 
@@ -388,9 +414,11 @@ def format_image_block(artifact, bilder_dir):
         lines.append(r'\begin{center}')
 
         if entry['path']:
+            image_path = latex_path_escape(
+                '../bilder/' + os.path.basename(entry['path']))
             lines.append(
                 r'\includegraphics[width=\linewidth,height=0.32\textheight,'
-                f'keepaspectratio]{{../bilder/{os.path.basename(entry["path"])}}}'
+                f'keepaspectratio]{{{image_path}}}'
             )
         else:
             lines.append(placeholder_box(entry['name']))
@@ -477,46 +505,10 @@ def generate_artifact_entry(artifact, bilder_dir, chapter='',
     # full width instead.
     wide_description = bool(box_text) and len(box_text) > 200 and image_count == 1
 
-    if image_block and wide_description:
-        body.extend([
-            r'\noindent',
-            r'\begin{minipage}[t]{0.55\textwidth}',
-            '\n'.join(meta_content),
-            r'\end{minipage}',
-            r'\hfill',
-            r'\begin{minipage}[t]{0.42\textwidth}',
-            r'\vspace{0pt}',
-            image_block,
-            r'\end{minipage}',
-            '',
-            r'\vspace{6pt}',
-            r'\noindent',
-            r'\begin{minipage}[t]{0.78\textwidth}',
-            '\n'.join(desc_content),
-            r'\end{minipage}',
-        ])
-    elif image_block:
-        # Two columns: text left, figure right.
-        body.extend([
-            r'\noindent',
-            r'\begin{minipage}[t]{0.55\textwidth}',
-            '\n'.join(meta_content + desc_content),
-            r'\end{minipage}',
-            r'\hfill',
-            r'\begin{minipage}[t]{0.42\textwidth}',
-            r'\vspace{0pt}',
-            image_block,
-            r'\end{minipage}',
-        ])
-    else:
-        # No figure: the text uses the full width instead of leaving the right
-        # column empty (90% of the objects have no image).
-        body.extend([
-            r'\noindent',
-            r'\begin{minipage}[t]{0.78\textwidth}',
-            '\n'.join(meta_content + desc_content),
-            r'\end{minipage}',
-        ])
+    # The description box is breakable in both compositions, so a very long
+    # catalogue text continues on the next page instead of being lost.
+    body.extend(_paged_layout(meta_content, desc_content, image_block,
+                             wide_description))
 
     table = format_location_table(artifact)
     if table:
@@ -538,6 +530,165 @@ def generate_artifact_entry(artifact, bilder_dir, chapter='',
     if label:
         body.insert(0, f'\\label{{art:{label}}}')
 
+    gap_lines = [] if first_in_chapter else [r'\vspace{16pt}']
+
+    # Content of the breakable variant: the same title, metadata and figures in
+    # the same two columns (paracol instead of minipages), so a long entry
+    # keeps its layout and still continues on the next page.
+    flow_body = [f'\\artifacttitle{{{kn}}}{{{artifact_name}}}']
+    flow_body.append(
+        '\n'.join(_flow_layout(meta_content, desc_content, image_block,
+                               wide_description))
+    )
+    if table:
+        flow_body.append('')
+        flow_body.append(table)
+
+    # Entries are kept as a whole unit on one page when they fit. An entry
+    # taller than the page cannot be kept together, and boxing it would only
+    # push its content below the bottom margin, where it is lost silently.
+    # It is then emitted breakably: TeX splits it between lines and continues
+    # on the next page.
+    # \count0 is TeX's page counter (\c@page) and must never be used as a
+    # scratch register; \count255 is private to this generator.
+    lines.append(r'\begingroup')
+    lines.append(r'\setbox0=\vbox{%')
+    lines.extend(body)
+    lines.append(r'}')
+    lines.append(
+        r'\ifdim\dimexpr\ht0+\dp0' + ('' if first_in_chapter else '+16pt')
+        + r'\relax<\textheight'
+    )
+    lines.append(r'  \count255=0 % fits: keep the entry together')
+    lines.append(r'\else')
+    lines.append(r'  \count255=1 % taller than a page: must break')
+    lines.append(r'\fi')
+
+    # Start a new page when the entry does not fit the remaining space. This
+    # also covers entries taller than a page: they are emitted breakably
+    # below, but they must not start at the bottom of a page, where only the
+    # title would fit and the body would continue on the next page without it.
+    # \pagegoal is \maxdimen on a fresh page, so a page that is already empty
+    # is never cleared again (which would leave a blank page behind).
+    if not first_in_chapter:
+        lines.append(r'\ifdim\pagegoal<\maxdimen\relax')
+        lines.append(
+            r'  \ifdim\dimexpr\ht0+\dp0+16pt\relax'
+            r'>\dimexpr\pagegoal-\pagetotal+1pt\relax')
+        lines.append(r'    \clearpage')
+        lines.append(r'  \fi')
+        lines.append(r'\fi')
+
+    # The marks are set after the page break: emitted before it, they would
+    # describe the page the entry was pushed away from.
+    lines.append(r'\markboth{' + chapter_mark + '}{' + (obergattung or '') + '}')
+    lines.extend(gap_lines)
+
+    # parfillskip is non-zero here because of KOMA's parskip=half, which would
+    # make a box paragraph 10.95pt too wide.
+    lines.append(r'\ifnum\count255=0\relax')
+    lines.append(r'  \vbox{\box0}%')
+    lines.append(r'\else')
+    lines.append(f'  \\label{{art:{label}}}' if label else r'  % no label')
+    lines.extend(flow_body)
+    lines.append(r'\fi')
+    lines.append(r'\endgroup')
+    lines.append('')
+    return '\n'.join(lines)
+
+
+
+def _paged_layout(meta_content, desc_content, image_block, wide_description):
+    """Two-column composition used when the whole entry fits on a page."""
+    lines = []
+    if image_block and wide_description:
+        lines.extend([
+            r'\noindent',
+            r'\begin{minipage}[t]{0.55\textwidth}',
+            '\n'.join(meta_content),
+            r'\end{minipage}',
+            r'\hfill',
+            r'\begin{minipage}[t]{0.42\textwidth}',
+            r'\vspace{0pt}',
+            image_block,
+            r'\end{minipage}',
+            '',
+            r'\vspace{6pt}',
+            r'\noindent',
+            # Same width as the two columns above (0.55 + 0.42).
+            r'\begin{minipage}[t]{0.97\textwidth}',
+            '\n'.join(desc_content),
+            r'\end{minipage}',
+        ])
+    elif image_block:
+        # Two columns: text left, figure right.
+        lines.extend([
+            r'\noindent',
+            r'\begin{minipage}[t]{0.55\textwidth}',
+            '\n'.join(meta_content + desc_content),
+            r'\end{minipage}',
+            r'\hfill',
+            r'\begin{minipage}[t]{0.42\textwidth}',
+            r'\vspace{0pt}',
+            image_block,
+            r'\end{minipage}',
+        ])
+    else:
+        # No figure: the text uses the full width instead of leaving the right
+        # column empty (90% of the objects have no image).
+        lines.extend([
+            r'\noindent',
+            r'\begin{minipage}[t]{0.78\textwidth}',
+            '\n'.join(meta_content + desc_content),
+            r'\end{minipage}',
+        ])
+    return lines
+
+
+
+def _flow_layout(meta_content, desc_content, image_block, wide_description):
+    """
+    Breakable composition of the same content, for entries taller than a page.
+
+    Mirrors _paged_layout exactly: text and figures side by side in the same
+    widths, but built with 'paracol' so both columns continue on the next page
+    instead of forming one unbreakable box. An entry without a figure uses the
+    full text width here too, otherwise long words and URLs would overflow the
+    narrow column.
+    """
+    if not image_block:
+        return list(meta_content) + list(desc_content)
+
+    lines = [
+        # paracol only reads these when it starts the environment; issued
+        # inside it the widths are ignored and every column keeps an equal
+        # share of the text width.
+        r'\setlength{\columnsep}{0.03\textwidth}',
+        r'\setcolumnwidth{0.55\textwidth,0.42\textwidth}',
+        r'\begin{paracol}{2}',
+    ]
+    if wide_description:
+        # Long description goes below the two columns at full width.
+        lines.append(r'\noindent')
+        lines.extend(meta_content)
+        lines.append(r'\switchcolumn')
+        lines.append(image_block)
+        lines.append(r'\end{paracol}')
+        lines.append(r'\vspace{6pt}')
+        lines.append(r'\noindent')
+        lines.extend(desc_content)
+        return lines
+
+    lines.append(r'\noindent')
+    lines.extend(meta_content)
+    # In this composition the description box is breakable, so a very long
+    # catalogue text continues on the following page instead of being lost.
+    lines.extend(desc_content)
+    lines.append(r'\switchcolumn')
+    lines.append(image_block)
+    lines.append(r'\end{paracol}')
+    return lines
+
     # Measure the entry and start a new page only when it would be split. The
     # first entry of a chapter always stays on its chapter page; entries taller
     # than a page are allowed to break.
@@ -546,10 +697,25 @@ def generate_artifact_entry(artifact, bilder_dir, chapter='',
     lines.extend(body)
     lines.append(r'}')
 
+    # The gap before the entry counts against the page: a box that fits
+    # \textheight but not \textheight minus the gap would be pushed onto the
+    # next page and leave a blank one behind. The depth counts too: \vbox{\box0}
+    # occupies \ht0 + \dp0, and a box whose height alone fits but whose total
+    # does not is still pushed onto the next page.
+    gap = '0pt' if first_in_chapter else '16pt'
+    entry_height = r'\dimexpr\ht0+\dp0+' + gap + r'\relax'
+
+    # Start a new page when the entry does not fit the remaining space. This
+    # also covers entries taller than a page: they are unboxed below and may
+    # break, but they must not start at the bottom of a page, where only the
+    # title would fit and the body would continue on the next page without it.
+    # \pagegoal is \maxdimen on a fresh page, so a page that is already empty
+    # is never cleared again (which would leave a blank page behind).
     if not first_in_chapter:
-        lines.append(r'\ifdim\ht0<\textheight')
+        lines.append(r'\ifdim\pagegoal<\maxdimen\relax')
         lines.append(
-            r'  \ifdim\ht0>\dimexpr\pagegoal-\pagetotal+1pt\relax')
+            r'  \ifdim' + entry_height +
+            r'>\dimexpr\pagegoal-\pagetotal+1pt\relax')
         lines.append(r'    \clearpage')
         lines.append(r'  \fi')
         lines.append(r'\fi')
@@ -565,7 +731,15 @@ def generate_artifact_entry(artifact, bilder_dir, chapter='',
         lines.append(r'\vspace{16pt}')
     # parfillskip is non-zero here because of KOMA's parskip=half, which would
     # make the box paragraph 10.95pt too wide.
-    lines.append(r'\vbox{\box0}\endgroup')
+    # An entry that does not fit the page together with the gap must be
+    # unboxed: an unbreakable \vbox of that height cannot fit on the fresh
+    # page and would be pushed onto the next one, leaving a blank page behind.
+    lines.append(r'\ifdim' + entry_height + r'<\textheight')
+    lines.append(r'  \vbox{\box0}%')
+    lines.append(r'\else')
+    lines.append(r'  \unvbox0 %')
+    lines.append(r'\fi')
+    lines.append(r'\endgroup')
     lines.append('')
     return '\n'.join(lines)
 

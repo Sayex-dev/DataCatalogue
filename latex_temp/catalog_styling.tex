@@ -86,8 +86,11 @@
 \tcbuselibrary{breakable,skins}  
 % Upright text with a coloured left bar instead of a full frame: long German
 % catalogue descriptions are tiring to read in italics.
+% Breakable: a description taller than the page continues on the next page
+% instead of running off the bottom, where it would be lost silently.
 \newtcolorbox{quotebox}{  
   enhanced,  
+  breakable,
   colback=quotebg,  
   colframe=quotebg,  
   frame hidden,  
@@ -101,9 +104,6 @@
   before skip=10pt,  
   after skip=10pt,  
   fontupper=\fontsize{11pt}{14.5pt}\selectfont,  
-  % No 'breakable': the box always sits inside a minipage, so it can never
-  % split across pages. 'breakable' also computes break points from \pagegoal,
-  % which is \maxdimen at the top of a page and overflows there.
 }  
   
 % ── Table of Contents ───────────────────────────────────────  
