@@ -263,6 +263,17 @@ def group_artifacts(rows):
             if number is not None else oid
         )
 
+        # These fields describe the object, not a provenance step, so the
+        # first row wins. Report conflicts instead of hiding them.
+        for key in ('aktueller_standort', 'eigentuemer', 'status'):
+            values = {get_field(row, key) for row in group_rows}
+            values.discard('')
+            if len(values) > 1:
+                print(f'[data_processor] WARNING: object {oid} has '
+                      f'{len(values)} conflicting values for {key}: '
+                      + ' | '.join(sorted(values))
+                      + f' (using "{artifact[key]}")')
+
         artifact['fundort'] = {
             'date_start': get_field(r0, 'fundort_date_start'),
             'date_end': get_field(r0, 'fundort_date_end'),
@@ -286,37 +297,36 @@ def group_artifacts(rows):
                         images.append(name)
         artifact['images'] = images
 
-        # Collection history (unique combinations, chronologically sorted)
-        history_set = set()
+        # Collection history: one row per distinct combination of the five
+        # displayed columns (Sammlung, von, bis, Ort, Sammler). The export
+        # repeats every step once per image and per owner, which produced
+        # rows that were identical in all five columns.
+        history_by_key = {}
         for row in group_rows:
-            hist = (
+            key = (
                 get_field(row, 'ic_date_start'),
                 get_field(row, 'ic_date_end'),
                 get_field(row, 'ic_location_reference'),
                 get_field(row, 'ic_sammler'),
-                get_field(row, 'ic_geometry'),
                 get_field(row, 'aktueller_standort'),
-                get_field(row, 'eigentuemer'),
-                get_field(row, 'status'),
             )
-            if any(hist):  # Only add if there's some data
-                history_set.add(hist)
+            if any(key) and key not in history_by_key:
+                history_by_key[key] = get_field(row, 'ic_geometry')
 
         history_list = []
-        for h in history_set:
-            sort_key, display_start = normalize_date(h[0])
-            _, display_end = normalize_date(h[1])
+        for key, geometry in history_by_key.items():
+            date_start, date_end, location_reference, sammler, standort = key
+            sort_key, display_start = normalize_date(date_start)
+            _, display_end = normalize_date(date_end)
             history_list.append({
-                'date_start': h[0],
-                'date_end': h[1],
-                'date_start_display': display_start or h[0],
-                'date_end_display': display_end or h[1],
-                'location_reference': h[2],
-                'sammler': h[3],
-                'geometry': h[4],
-                'aktueller_standort': h[5],
-                'eigentuemer': h[6],
-                'status': h[7],
+                'date_start': date_start,
+                'date_end': date_end,
+                'date_start_display': display_start or date_start,
+                'date_end_display': display_end or date_end,
+                'location_reference': location_reference,
+                'sammler': sammler,
+                'aktueller_standort': standort,
+                'geometry': geometry,
                 'sort_key': sort_key or '0000',
             })
 
@@ -353,19 +363,21 @@ def build_location_timeline(artifact):
             'is_fundort': True,
         })
 
-    # Collection locations (already chronological)
+    # Collection locations (already chronological). Ort is the per-row
+    # aktueller Standort, so rows differing only in Ort stay distinct.
     for entry in artifact['collection_history']:
         ic_geom = parse_geometry_center(entry.get('geometry', ''))
+        standort = entry.get('aktueller_standort', '')
         loc_label = (entry.get('location_reference', '')
                      or entry.get('sammler', '')
-                     or entry.get('aktueller_standort', ''))
+                     or standort)
         date_label = entry.get('date_start_display', '')
 
         if loc_label:
             locations.append({
                 'type': 'in collection',
                 'label': loc_label,
-                'ort': entry.get('aktueller_standort', ''),
+                'ort': standort,
                 'date': date_label,
                 'date_start': entry.get('date_start', ''),
                 'date_end': entry.get('date_end', ''),
