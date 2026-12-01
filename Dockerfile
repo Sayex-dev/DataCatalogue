@@ -22,5 +22,8 @@ RUN python3 -m venv /opt/venv && \
 
 ENV PATH="/opt/venv/bin:$PATH"
 
+# PUBLISH=true hides the "Bild nicht verfügbar" placeholders.
+ENV PUBLISH=false
+
 # Run the full pipeline (CSV → JSON → LaTeX → PDF)
 ENTRYPOINT ["python3", "src/main.py"]

@@ -417,17 +417,29 @@ def placeholder_box(label):
     )
 
 
-def format_image_block(artifact, bilder_dir):
-    """Figures with their caption directly below the image."""
+def format_image_block(artifact, bilder_dir, publish=False):
+    """
+    Figures with their caption directly below the image.
+
+    Returns the LaTeX block and the number of figures actually rendered.
+    In publish mode figures whose file is missing are omitted entirely.
+    """
     lines = []
     entries = image_entries(artifact, bilder_dir)
 
     if not entries:
         # No Bildreferenz/Bild in the export: no image, no placeholder.
-        return ''
+        return '', 0
 
+    rendered = 0
     for entry in entries:
-        number = entry['index'] + 1
+        if not entry['path'] and publish:
+            # A published catalogue omits missing figures instead of showing
+            # the "Bild nicht verfügbar" placeholder.
+            continue
+
+        rendered += 1
+        number = rendered
         lines.append(r'\begin{samepage}')
         lines.append(r'\begin{center}')
 
@@ -458,12 +470,12 @@ def format_image_block(artifact, bilder_dir):
         lines.append(r'\end{samepage}')
         lines.append(r'\vspace{10pt}')
 
-    return '\n'.join(lines)
+    return '\n'.join(lines), rendered
 
 
 
 def generate_artifact_entry(artifact, bilder_dir, chapter='',
-                           first_in_chapter=False, label=''):
+                           first_in_chapter=False, label='', publish=False):
     """
     Generate LaTeX for one artifact.
 
@@ -515,8 +527,7 @@ def generate_artifact_entry(artifact, bilder_dir, chapter='',
         )
         desc_content.append('')
 
-    image_block = format_image_block(artifact, bilder_dir)
-    image_count = len(artifact.get('images', []))
+    image_block, image_count = format_image_block(artifact, bilder_dir, publish)
 
     # A long description next to a single figure would be squeezed into the
     # narrow text column, so it moves below the two-column block and uses the
@@ -824,7 +835,7 @@ def generate_toc_section(data):
     return '\n'.join(lines)
 
 
-def generate_latex(data_path, output_path, bilder_dir):
+def generate_latex(data_path, output_path, bilder_dir, publish=False):
     """Generate complete LaTeX document."""
     with open(data_path, 'r', encoding='utf-8') as f:
         data = json.load(f)
@@ -882,7 +893,7 @@ def generate_latex(data_path, output_path, bilder_dir):
 
         label = art['katalog_id'].replace('.', '-').replace(' ', '-')
         doc.append(generate_artifact_entry(art, bilder_dir, chapter,
-                                          first_in_chapter, label))
+                                          first_in_chapter, label, publish))
         first_in_chapter = False
         doc.append('')
 
@@ -901,8 +912,20 @@ def generate_latex(data_path, output_path, bilder_dir):
     return UNKNOWN_UNICODE
 
 
+def env_flag(name, default=False):
+    """Read a boolean flag from the environment (1/true/yes/on)."""
+    value = os.environ.get(name)
+    if value is None:
+        return default
+    return value.strip().lower() in ('1', 'true', 'yes', 'on')
+
+
 if __name__ == '__main__':
     dp = sys.argv[1] if len(sys.argv) > 1 else 'artifacts_data.json'
     op = sys.argv[2] if len(sys.argv) > 2 else 'latex_temp/catalog.tex'
     bd = sys.argv[3] if len(sys.argv) > 3 else 'bilder'
-    generate_latex(dp, op, bd)
+    if len(sys.argv) > 4:
+        publish = sys.argv[4].strip().lower() in ('1', 'true', 'yes', 'on')
+    else:
+        publish = env_flag('PUBLISH')
+    generate_latex(dp, op, bd, publish)

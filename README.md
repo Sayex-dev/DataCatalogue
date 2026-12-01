@@ -14,6 +14,13 @@ docker compose up
 Beim ersten Start wird das Image gebaut (einmalig, ~1.5 GB).
 Danach liegt das PDF unter `katalog_output.pdf`.
 
+Für die Veröffentlichung (fehlende Bilder werden ausgeblendet statt als
+Platzhalter „Bild nicht verfügbar“ gedruckt):
+
+```bash
+PUBLISH=true docker compose up
+```
+
 Falls Docker nicht installiert ist, folge der manuellen Installation unten.
 
 ## Voraussetzungen (manuelle Installation)
@@ -153,7 +160,9 @@ landet es im Bucket `1` — die Nummer bleibt dadurch eindeutig.
 ## Fehlerbehandlung
 
 - **Fehlendes Bild** (Feld `Bild` oder `Bildreferenz` belegt, Datei nicht
-  vorhanden): Platzhalter mit Dateinamen wird eingefügt.
+  vorhanden): Platzhalter mit Dateinamen wird eingefügt. Mit `PUBLISH=true`
+  wird die Abbildung stattdessen ganz weggelassen (kein Platzhalter, keine
+  Bildunterschrift) und die übrigen Abbildungen neu durchnummeriert.
 - **Leeres Bildfeld**: Kein Bild, keine Meldung.
 - **Abweichende Dateiendung** (z. B. `.jpg.jpg` statt `.jpg`):
   wird automatisch gefunden.

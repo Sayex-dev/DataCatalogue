@@ -32,6 +32,14 @@ def paths():
     }
 
 
+def env_flag(name, default=False):
+    """Read a boolean flag from the environment (1/true/yes/on)."""
+    value = os.environ.get(name)
+    if value is None:
+        return default
+    return value.strip().lower() in ('1', 'true', 'yes', 'on')
+
+
 def run_step(label, script, args, timeout):
     """Run one pipeline step; abort the pipeline if it fails."""
     print(f'\n{label}')
@@ -63,6 +71,7 @@ def main():
     print('KATALOG GENERATOR')
     print('=' * 60)
     print(f'[main] Project root: {p["root"]}')
+    print(f'[main] Publish mode: {"on" if env_flag("PUBLISH") else "off"}')
 
     if not os.path.isfile(p['csv']):
         print(f'[main] ERROR: input CSV not found: {p["csv"]}')
@@ -74,7 +83,8 @@ def main():
 
     run_step('[2/3] Generating LaTeX document...',
              os.path.join(p['src'], 'generate_latex.py'),
-             [p['data'], p['tex'], p['bilder']], timeout=120)
+             [p['data'], p['tex'], p['bilder'],
+              '1' if env_flag('PUBLISH') else '0'], timeout=120)
 
     if os.path.exists(p['tex']):
         print(f'[main] LaTeX file: {p["tex"]} '

@@ -7,6 +7,9 @@ services:
       # Persist pdflatex font cache (generated on first compile)
       - texmf_cache:/root/.texlive2021
     working_dir: /app
+    environment:
+      # PUBLISH=true hides the "Bild nicht verfügbar" placeholders.
+      - PUBLISH=true
 
 volumes:
   texmf_cache:

@@ -48,7 +48,10 @@ try {
 
     New-Item -ItemType Directory -Force -Path $outDir | Out-Null
     docker rm -f $image 2>$null | Out-Null
-    docker run --name $image $image @Pages
+    # Pass PUBLISH through so publish mode can be checked visually.
+    $envArgs = @()
+    if ($env:PUBLISH) { $envArgs = @('-e', "PUBLISH=$env:PUBLISH") }
+    docker run --name $image @envArgs $image @Pages
 
     docker cp "${image}:/app/out/." $outDir | Out-Null
     docker cp "${image}:/app/katalog_output.pdf" (Join-Path $root 'katalog_output.pdf') | Out-Null
