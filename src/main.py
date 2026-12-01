@@ -25,6 +25,7 @@ def paths():
         'src': src,
         'csv': os.path.join(root, 'artefakte_export.csv'),
         'data': os.path.join(root, 'artifacts_data.json'),
+        'config': os.path.join(root, 'catalog_config.json'),
         'latex_dir': latex_dir,
         'bilder': os.path.join(root, 'bilder'),
         'tex': os.path.join(latex_dir, 'catalog.tex'),
@@ -72,6 +73,8 @@ def main():
     print('=' * 60)
     print(f'[main] Project root: {p["root"]}')
     print(f'[main] Publish mode: {"on" if env_flag("PUBLISH") else "off"}')
+    print(f'[main] Layout config: {p["config"]} '
+          f'({"found" if os.path.isfile(p["config"]) else "not found, using defaults"})')
 
     if not os.path.isfile(p['csv']):
         print(f'[main] ERROR: input CSV not found: {p["csv"]}')
@@ -84,7 +87,7 @@ def main():
     run_step('[2/3] Generating LaTeX document...',
              os.path.join(p['src'], 'generate_latex.py'),
              [p['data'], p['tex'], p['bilder'],
-              '1' if env_flag('PUBLISH') else '0'], timeout=120)
+              '1' if env_flag('PUBLISH') else '0', p['config']], timeout=120)
 
     if os.path.exists(p['tex']):
         print(f'[main] LaTeX file: {p["tex"]} '

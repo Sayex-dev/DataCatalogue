@@ -474,8 +474,98 @@ def format_image_block(artifact, bilder_dir, publish=False):
 
 
 
+# Per-artifact layout overrides from catalog_config.json. Artifacts that are
+# not listed keep the automatic rule, so only the objects that need a
+# different composition have to be maintained.
+DESCRIPTION_LAYOUTS = ('auto', 'full_width', 'column')
+
+
+def artifact_config_key(artifact):
+    """
+    Config key of an artifact: its catalogue number, e.g. "28" or "11b".
+
+    The number is what the printed catalogue shows, so it is the natural key
+    for hand-maintained overrides. It is only unique per chapter, so the
+    chapter (Gattung) can be prefixed: "Bronze-28". Objects without a number
+    fall back to their object_id.
+    """
+    number = artifact.get('kat_nummer')
+    if number is None:
+        return str(artifact.get('object_id') or '')
+    return f"{number}{artifact.get('kat_suffix') or ''}"
+
+
+def artifact_config_keys(artifact):
+    """All keys an override may use, most specific first."""
+    number = artifact_config_key(artifact)
+    keys = []
+    gattung = (artifact.get('gattung') or '').strip()
+    if gattung and number:
+        keys.append(f'{gattung}-{number}')
+    if number:
+        keys.append(number)
+    object_id = str(artifact.get('object_id') or '')
+    if object_id:
+        keys.append(object_id)
+    return keys
+
+
+def load_config(path):
+    """
+    Read the per-artifact overrides.
+
+    A missing file is not an error: without it every artifact uses the
+    automatic layout. Returns {key: {'description_layout': value}}.
+    """
+    if not path or not os.path.isfile(path):
+        return {}
+
+    try:
+        with open(path, 'r', encoding='utf-8') as f:
+            data = json.load(f)
+    except (OSError, ValueError) as exc:
+        raise SystemExit(
+            f'[latex_generator] ERROR: cannot read {path}: {exc}')
+
+    artifacts = data.get('artifacts') or {}
+    if not isinstance(artifacts, dict):
+        raise SystemExit(
+            f'[latex_generator] ERROR: {path}: "artifacts" must be an object '
+            'keyed by catalogue number (e.g. "28", "Bronze-28") or object_id')
+
+    overrides = {}
+    for key, entry in artifacts.items():
+        if not isinstance(entry, dict):
+            print(f'[latex_generator] WARNING: {path}: entry "{key}" is not an '
+                  'object, ignored')
+            continue
+        layout = str(entry.get('description_layout', 'auto')).strip().lower()
+        if layout not in DESCRIPTION_LAYOUTS:
+            print(f'[latex_generator] WARNING: {path}: "{key}" has unknown '
+                  f'description_layout "{layout}", using "auto"')
+            layout = 'auto'
+        overrides[str(key).strip()] = {'description_layout': layout}
+    return overrides
+
+
+def resolve_description_layout(artifact, overrides, used=None):
+    """
+    Layout override for one artifact: 'auto', 'full_width' or 'column'.
+
+    Keys are tried most specific first: "Bronze-28", then "28", then the
+    object_id. Unlisted artifacts stay 'auto'.
+    """
+    for key in artifact_config_keys(artifact):
+        if key in overrides:
+            if used is not None:
+                used[key] = used.get(key, 0) + 1
+            return overrides[key]['description_layout']
+    return 'auto'
+
+
 def generate_artifact_entry(artifact, bilder_dir, chapter='',
-                           first_in_chapter=False, label='', publish=False):
+                           first_in_chapter=False, label='', publish=False,
+                           description_layout='auto'):
     """
     Generate LaTeX for one artifact.
 
@@ -531,8 +621,15 @@ def generate_artifact_entry(artifact, bilder_dir, chapter='',
 
     # A long description next to a single figure would be squeezed into the
     # narrow text column, so it moves below the two-column block and uses the
-    # full width instead.
-    wide_description = bool(box_text) and len(box_text) > 200 and image_count == 1
+    # full width instead. catalog_config.json can force either composition
+    # per artifact; 'auto' keeps the rule below.
+    if description_layout == 'full_width':
+        wide_description = bool(desc_content)
+    elif description_layout == 'column':
+        wide_description = False
+    else:
+        wide_description = (bool(box_text) and len(box_text) > 200
+                            and image_count == 1)
 
     # The description box is breakable in both compositions, so a very long
     # catalogue text continues on the next page instead of being lost.
@@ -835,13 +932,20 @@ def generate_toc_section(data):
     return '\n'.join(lines)
 
 
-def generate_latex(data_path, output_path, bilder_dir, publish=False):
+def generate_latex(data_path, output_path, bilder_dir, publish=False,
+                   config_path=None):
     """Generate complete LaTeX document."""
     with open(data_path, 'r', encoding='utf-8') as f:
         data = json.load(f)
 
     artifacts = data.get('artifacts', [])
     print(f'[latex_generator] {len(artifacts)} artifacts')
+
+    overrides = load_config(config_path)
+    if overrides:
+        print(f'[latex_generator] {len(overrides)} layout override(s) from '
+              f'{config_path}')
+    used_overrides = {}
 
     # One \rhead per Gattung group: the first artifact of each group sets it.
     doc = [r'\input{catalog_styling.tex}', '', r'\begin{document}', '']
@@ -892,8 +996,9 @@ def generate_latex(data_path, output_path, bilder_dir, publish=False):
             doc.append('')
 
         label = art['katalog_id'].replace('.', '-').replace(' ', '-')
-        doc.append(generate_artifact_entry(art, bilder_dir, chapter,
-                                          first_in_chapter, label, publish))
+        doc.append(generate_artifact_entry(
+            art, bilder_dir, chapter, first_in_chapter, label, publish,
+            resolve_description_layout(art, overrides, used_overrides)))
         first_in_chapter = False
         doc.append('')
 
@@ -904,6 +1009,17 @@ def generate_latex(data_path, output_path, bilder_dir, publish=False):
         f.write(content)
 
     print(f'[latex_generator] Written: {output_path} ({len(content)} chars)')
+
+    # A key that matched nothing is almost always a typo or a stale entry.
+    for key in sorted(set(overrides) - set(used_overrides)):
+        print(f'[latex_generator] WARNING: layout override "{key}" in '
+              f'{config_path} matched no artifact')
+    # A bare number is only unique per chapter, so it can hit several objects.
+    for key, count in sorted(used_overrides.items()):
+        if count > 1:
+            print(f'[latex_generator] WARNING: layout override "{key}" in '
+                  f'{config_path} applied to {count} artifacts; prefix it with '
+                  'the chapter (e.g. "Bronze-28") to target one object')
 
     if UNKNOWN_UNICODE:
         print('[latex_generator] WARNING: characters without LaTeX mapping:')
@@ -928,4 +1044,5 @@ if __name__ == '__main__':
         publish = sys.argv[4].strip().lower() in ('1', 'true', 'yes', 'on')
     else:
         publish = env_flag('PUBLISH')
-    generate_latex(dp, op, bd, publish)
+    cp = sys.argv[5] if len(sys.argv) > 5 else 'catalog_config.json'
+    generate_latex(dp, op, bd, publish, cp)

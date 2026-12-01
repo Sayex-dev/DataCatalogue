@@ -1,0 +1,30 @@
+{
+  "artifacts": {
+    "28": { "description_layout": "full_width" },
+    "84": { "description_layout": "column" },
+    "97": { "description_layout": "column" },
+    "104": { "description_layout": "column" },
+    "106": { "description_layout": "full_width" },
+    "108": { "description_layout": "column" },
+    "110": { "description_layout": "column" },
+    "111": { "description_layout": "column" },
+    "114": { "description_layout": "full_width" },
+    "115": { "description_layout": "column" },
+    "123": { "description_layout": "column" },
+    "127": { "description_layout": "column" },
+    "131": { "description_layout": "full_width" },
+    "135": { "description_layout": "full_width" },
+    "139": { "description_layout": "full_width" },
+    "189": { "description_layout": "full_width" },
+    "197": { "description_layout": "full_width" },
+    "198": { "description_layout": "full_width" },
+    "200": { "description_layout": "full_width" },
+    "201": { "description_layout": "full_width" },
+    "210": { "description_layout": "full_width" },
+    "215": { "description_layout": "full_width" },
+    "227": { "description_layout": "column" },
+    "229": { "description_layout": "column" },
+    "233": { "description_layout": "column" },
+    "241": { "description_layout": "full_width" }
+  }
+}

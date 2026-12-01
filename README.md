@@ -53,6 +53,7 @@ sudo apt-get install texlive-latex-recommended texlive-latex-extra \
 │   ├── catalog_styling.tex  ← Layout/Styling
 │   └── catalog.tex          ← Generiertes Dokument
 ├── artifacts_data.json      ← Zwischendaten (generiert)
+├── catalog_config.json      ← Layout-Overrides pro Artefakt
 ├── katalog_output.pdf       ← Finales PDF
 └── requirements.txt
 ```
@@ -80,12 +81,44 @@ python3 src/data_processor.py artefakte_export.csv artifacts_data.json
 
 # 2. LaTeX-Dokument erzeugen → latex_temp/catalog.tex
 python3 src/generate_latex.py \
-  artifacts_data.json latex_temp/catalog.tex bilder
+  artifacts_data.json latex_temp/catalog.tex bilder 0 catalog_config.json
 
 # 3. PDF kompilieren → katalog_output.pdf
 python3 src/render_pdf.py \
   latex_temp/catalog.tex katalog_output.pdf latex_temp
 ```
+
+## Layout-Overrides pro Artefakt
+
+Die Beschreibungsbox wird automatisch gesetzt: Ist der Katalogtext länger als
+200 Zeichen und gibt es genau eine Abbildung, rutscht die Box unter die beiden
+Spalten und nutzt die volle Breite. Sonst steht sie in der schmalen Textspalte.
+
+Für einzelne Objekte lässt sich diese Regel in `catalog_config.json`
+übersteuern:
+
+```json
+{
+  "artifacts": {
+    "28": { "description_layout": "full_width" },
+    "Bronze-31": { "description_layout": "column" }
+  }
+}
+```
+
+- Schlüssel ist die Katalognummer (`kat_nummer`), also das, was im Katalog
+  gedruckt wird: `"28"`, `"11b"`. Weil Nummern pro Kapitel vergeben werden,
+  kann die Materialgattung vorangestellt werden (`"Bronze-28"`), um genau ein
+  Objekt zu treffen. Ohne Nummer greift die `object_id`.
+- `description_layout`:
+  - `"auto"` (Standard, darf weggelassen werden) – automatische Regel
+  - `"full_width"` – Box immer unter den Spalten, über die ganze Breite
+  - `"column"` – Box immer in der schmalen Textspalte
+- Nicht aufgeführte Artefakte bleiben bei `auto`; es müssen nur die Objekte
+  gepflegt werden, die abweichen.
+- Fehlt die Datei, läuft alles wie bisher. Unbekannte Schlüssel und ungültige
+  Werte werden beim Generieren als Warnung gemeldet, ebenso eine nackte Nummer,
+  die auf mehrere Objekte passt.
 
 ## Pfade anpassen
 
