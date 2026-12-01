@@ -417,12 +417,20 @@ def placeholder_box(label):
     )
 
 
-def format_image_block(artifact, bilder_dir, publish=False):
+def format_image_block(artifact, bilder_dir, publish=False,
+                       keep_together=True):
     """
     Figures with their caption directly below the image.
 
     Returns the LaTeX block and the number of figures actually rendered.
     In publish mode figures whose file is missing are omitted entirely.
+
+    keep_together wraps every figure in 'samepage' so an image is never
+    separated from its caption. That is only safe in the paged composition,
+    where the whole entry is one unbreakable box anyway. In the breakable
+    'paracol' composition an unbreakable group that does not fit the
+    remaining space makes paracol defer the entire column to the next page,
+    which left the first page of long entries without any figure at all.
     """
     lines = []
     entries = image_entries(artifact, bilder_dir)
@@ -440,7 +448,8 @@ def format_image_block(artifact, bilder_dir, publish=False):
 
         rendered += 1
         number = rendered
-        lines.append(r'\begin{samepage}')
+        if keep_together:
+            lines.append(r'\begin{samepage}')
         lines.append(r'\begin{center}')
 
         if entry['path']:
@@ -467,7 +476,8 @@ def format_image_block(artifact, bilder_dir, publish=False):
             lines.append(f'\\imageproof{{{escape_meta(entry["proof"])}}}')
 
         lines.append(r'\end{center}')
-        lines.append(r'\end{samepage}')
+        if keep_together:
+            lines.append(r'\end{samepage}')
         lines.append(r'\vspace{10pt}')
 
     return '\n'.join(lines), rendered
@@ -563,6 +573,36 @@ def resolve_description_layout(artifact, overrides, used=None):
     return 'auto'
 
 
+def _description_content(artifact, box_text, box_label, box_env):
+    """
+    Description block: the catalogue box plus the external description.
+
+    box_env selects the tcolorbox variant. A breakable box must not be nested
+    in an unbreakable one (minipage, paracol column, \\vbox): it cannot break
+    there, so tcolorbox emits one fragment per line instead, which loses the
+    label colour and overlaps the text. Callers pass 'quotebox' inside a
+    minipage and 'quoteboxbreak' at the top level of the page.
+    """
+    content = []
+    if box_text:
+        content.append(f'\\begin{{{box_env}}}')
+        content.append(
+            r'{\fontsize{9pt}{11.5pt}\selectfont\bfseries\color{accent}'
+            + escape_meta(box_label) + r':\par}'
+        )
+        content.append(r'\vspace{4pt}')
+        content.append(latex_escape(format_body_text(box_text)))
+        content.append(f'\\end{{{box_env}}}')
+        content.append('')
+
+    if artifact.get('beschreibung_mie'):
+        content.append(
+            latex_escape(format_body_text(artifact['beschreibung_mie']))
+        )
+        content.append('')
+    return content
+
+
 def generate_artifact_entry(artifact, bilder_dir, chapter='',
                            first_in_chapter=False, label='', publish=False,
                            description_layout='auto'):
@@ -598,26 +638,16 @@ def generate_artifact_entry(artifact, bilder_dir, chapter='',
 
     # Description box: catalogue text from Fischer, or the external
     # description with its source marker turned into the label.
-    desc_content = []
     box_text, box_label = description_box(artifact)
-    if box_text:
-        desc_content.append(r'\begin{quotebox}')
-        desc_content.append(
-            r'{\fontsize{9pt}{11.5pt}\selectfont\bfseries\color{accent}'
-            + escape_meta(box_label) + r':\par}'
-        )
-        desc_content.append(r'\vspace{4pt}')
-        desc_content.append(latex_escape(format_body_text(box_text)))
-        desc_content.append(r'\end{quotebox}')
-        desc_content.append('')
+    desc_content = _description_content(artifact, box_text, box_label,
+                                        'quotebox')
 
-    if artifact.get('beschreibung_mie'):
-        desc_content.append(
-            latex_escape(format_body_text(artifact['beschreibung_mie']))
-        )
-        desc_content.append('')
-
+    # Two variants of the same figures: the paged composition keeps each
+    # figure with its caption, the breakable one must not, or paracol defers
+    # the whole figure column to the next page (see format_image_block).
     image_block, image_count = format_image_block(artifact, bilder_dir, publish)
+    flow_image_block, _ = format_image_block(artifact, bilder_dir, publish,
+                                             keep_together=False)
 
     # A long description next to a single figure would be squeezed into the
     # narrow text column, so it moves below the two-column block and uses the
@@ -631,8 +661,8 @@ def generate_artifact_entry(artifact, bilder_dir, chapter='',
         wide_description = (bool(box_text) and len(box_text) > 200
                             and image_count == 1)
 
-    # The description box is breakable in both compositions, so a very long
-    # catalogue text continues on the next page instead of being lost.
+    # The paged composition puts the description inside a minipage, so it must
+    # use the unbreakable box variant there.
     body.extend(_paged_layout(meta_content, desc_content, image_block,
                              wide_description))
 
@@ -670,9 +700,17 @@ def generate_artifact_entry(artifact, bilder_dir, chapter='',
     flow_title = (f'\\label{{art:{label}}}' if label else '')
     flow_title += f'\\artifacttitle{{{kn}}}{{{artifact_name}}}'
     flow_body = [r'\vbox{' + flow_title + '}']
+    # Inside a paracol column the description is boxed again, so it needs the
+    # unbreakable variant; only the wide composition emits it at the top level
+    # of the page, where it may break.
+    flow_desc_content = _description_content(artifact, box_text, box_label,
+                                             'quotebox')
+    flow_wide_desc_content = _description_content(artifact, box_text,
+                                                  box_label, 'quoteboxbreak')
     flow_body.append(
-        '\n'.join(_flow_layout(meta_content, desc_content, image_block,
-                               wide_description))
+        '\n'.join(_flow_layout(meta_content, flow_desc_content,
+                               flow_image_block, wide_description,
+                               flow_wide_desc_content))
     )
     if table:
         flow_body.append('')
@@ -782,7 +820,8 @@ def _paged_layout(meta_content, desc_content, image_block, wide_description):
 
 
 
-def _flow_layout(meta_content, desc_content, image_block, wide_description):
+def _flow_layout(meta_content, desc_content, image_block, wide_description,
+                 wide_desc_content=None):
     """
     Breakable composition of the same content, for entries taller than a page.
 
@@ -791,6 +830,9 @@ def _flow_layout(meta_content, desc_content, image_block, wide_description):
     instead of forming one unbreakable box. An entry without a figure uses the
     full text width here too, otherwise long words and URLs would overflow the
     narrow column.
+
+    wide_desc_content is the description for the wide composition, which is
+    emitted outside paracol and may therefore use the breakable box variant.
     """
     if not image_block:
         return list(meta_content) + list(desc_content)
@@ -812,13 +854,12 @@ def _flow_layout(meta_content, desc_content, image_block, wide_description):
         lines.append(r'\end{paracol}')
         lines.append(r'\vspace{6pt}')
         lines.append(r'\noindent')
-        lines.extend(desc_content)
+        lines.extend(wide_desc_content
+                     if wide_desc_content is not None else desc_content)
         return lines
 
     lines.append(r'\noindent')
     lines.extend(meta_content)
-    # In this composition the description box is breakable, so a very long
-    # catalogue text continues on the following page instead of being lost.
     lines.extend(desc_content)
     lines.append(r'\switchcolumn')
     lines.append(image_block)

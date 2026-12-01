@@ -86,9 +86,35 @@
 \tcbuselibrary{breakable,skins}  
 % Upright text with a coloured left bar instead of a full frame: long German
 % catalogue descriptions are tiring to read in italics.
-% Breakable: a description taller than the page continues on the next page
-% instead of running off the bottom, where it would be lost silently.
+%
+% Two variants, because a breakable box must never be nested in an
+% unbreakable one (minipage, paracol column, \vbox):
+%   quotebox       unbreakable, for use inside a minipage or paracol column
+%   quoteboxbreak  breakable, for use at the top level of the page
+% A breakable box inside an unbreakable one cannot break, so tcolorbox falls
+% back to emitting one fragment per line: every line gets its own background
+% and left rule, the text is offset wrongly, and the colour of the label is
+% lost. That is why the box must match its container.
 \newtcolorbox{quotebox}{  
+  enhanced,  
+  colback=quotebg,  
+  colframe=quotebg,  
+  frame hidden,  
+  borderline west={2.5pt}{0pt}{accent},  
+  arc=0pt,  
+  outer arc=0pt,  
+  left=10pt,  
+  right=8pt,  
+  top=7pt,  
+  bottom=7pt,  
+  before skip=10pt,  
+  after skip=10pt,  
+  fontupper=\fontsize{11pt}{14.5pt}\selectfont,  
+}  
+
+% Breakable variant: a description taller than the page continues on the next
+% page instead of running off the bottom, where it would be lost silently.
+\newtcolorbox{quoteboxbreak}{  
   enhanced,  
   breakable,
   colback=quotebg,  
