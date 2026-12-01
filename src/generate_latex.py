@@ -379,7 +379,7 @@ def format_location_table(artifact, reserve_space=False):
 
 def image_entries(artifact, bilder_dir):
     """
-    One entry per image declared in Bildreferenz, in export order.
+    One entry per image declared in Bildreferenz and Bild, in export order.
 
     Returns dicts with index, declared name, found path (or None), caption
     and Abbildungsnachweis.
@@ -423,7 +423,7 @@ def format_image_block(artifact, bilder_dir):
     entries = image_entries(artifact, bilder_dir)
 
     if not entries:
-        # No Bildreferenz in the export: no image, no placeholder.
+        # No Bildreferenz/Bild in the export: no image, no placeholder.
         return ''
 
     for entry in entries:

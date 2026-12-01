@@ -124,7 +124,7 @@ Subobjektfeldern in `[Klammern]`):
 | `Referenz in Literatur`, `Vergleiche`, `Auktionen und Verkäufe` (alt: `Auktionen`) | Literatur- und Auktionsangaben |
 | `Provenienz`, `aktueller Standort`, `aktuelle Eigentümer:in` (alt: `Eigentümer`), `Status` | Bestand / Steckbrief |
 | `Inv. Nr. Archäologische Sammlung UZH`, `Platzierung in Haus` | Steckbrief |
-| `Bild`, `Bildreferenz`, `Bildquelle` | Bilder (`;`-getrennt), Bildbeschreibung, Bildherkunft |
+| `Bild`, `Bildreferenz`, `Bildquelle` | Bilder (`;`-getrennt, beide Spalten werden gelesen), Bildbeschreibung, Bildherkunft |
 | `[Fundort] *` | Fundort-Subfelder (Geometrie, Name, Datum) |
 | `[in collection] *` | Sammlungs-Subfelder (Standort, Sammler, Zeitraum) |
 
@@ -152,8 +152,8 @@ landet es im Bucket `1` — die Nummer bleibt dadurch eindeutig.
 
 ## Fehlerbehandlung
 
-- **Fehlendes Bild** (Feld `Bild` belegt, Datei nicht vorhanden):
-  Platzhalter mit Dateinamen wird eingefügt.
+- **Fehlendes Bild** (Feld `Bild` oder `Bildreferenz` belegt, Datei nicht
+  vorhanden): Platzhalter mit Dateinamen wird eingefügt.
 - **Leeres Bildfeld**: Kein Bild, keine Meldung.
 - **Abweichende Dateiendung** (z. B. `.jpg.jpg` statt `.jpg`):
   wird automatisch gefunden.

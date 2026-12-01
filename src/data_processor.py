@@ -252,7 +252,7 @@ def group_artifacts(rows):
                     'vergleiche', 'weitere_info_fundort', 'auktionen',
                     'provenienz', 'aktueller_standort', 'eigentuemer',
                     'status', 'inv_nr_uzh', 'platzierung_haus',
-                    'bildreferenz', 'bildbeschreibung',
+                    'bild', 'bildreferenz', 'bildbeschreibung',
                     'abbildungsnachweis'):
             artifact[key] = get_field(r0, key)
 
@@ -272,16 +272,18 @@ def group_artifacts(rows):
             'finder': get_field(r0, 'fundort_finder'),
         }
 
-        # Image file names come from Bildreferenz (";"-separated). The legacy
-        # Bild column only holds opaque hash names and is no longer used.
+        # Image file names come from Bildreferenz and Bild, both
+        # ";"-separated. Bildreferenz is read first so its order drives the
+        # captions; Bild entries are appended as additional images.
         images = []
         seen = set()
         for row in group_rows:
-            for ref in get_field(row, 'bildreferenz').split(';'):
-                name = ref.strip()
-                if name and name not in seen:
-                    seen.add(name)
-                    images.append(name)
+            for key in ('bildreferenz', 'bild'):
+                for ref in get_field(row, key).split(';'):
+                    name = ref.strip()
+                    if name and name not in seen:
+                        seen.add(name)
+                        images.append(name)
         artifact['images'] = images
 
         # Collection history (unique combinations, chronologically sorted)
