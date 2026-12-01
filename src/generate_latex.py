@@ -835,7 +835,11 @@ def _flow_layout(meta_content, desc_content, image_block, wide_description,
     emitted outside paracol and may therefore use the breakable box variant.
     """
     if not image_block:
-        return list(meta_content) + list(desc_content)
+        # No paracol here either, so the description is emitted at the top
+        # level of the page and may use the breakable box variant.
+        return (list(meta_content)
+                + list(wide_desc_content
+                       if wide_desc_content is not None else desc_content))
 
     lines = [
         # paracol only reads these when it starts the environment; issued
