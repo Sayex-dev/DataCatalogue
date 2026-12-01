@@ -25,6 +25,25 @@
     "227": { "description_layout": "column" },
     "229": { "description_layout": "column" },
     "233": { "description_layout": "column" },
-    "241": { "description_layout": "full_width" }
+    "241": { "description_layout": "full_width" },
+    "275": { "description_layout": "full_width" },
+    "317": { "description_layout": "full_width" },
+    "318": { "description_layout": "full_width" },
+    "320": { "description_layout": "full_width" },
+    "325": { "description_layout": "full_width" },
+    "340": { "description_layout": "full_width" },
+    "386": { "description_layout": "full_width" },
+    "387": { "description_layout": "full_width" },
+    "402": { "description_layout": "full_width" },
+    "404": { "description_layout": "column" },
+    "411": { "description_layout": "column" },
+    "416": { "description_layout": "column" },
+    "426": { "description_layout": "full_width" },
+    "428": { "description_layout": "full_width" },
+    "433": { "description_layout": "full_width" },
+    "441": { "description_layout": "full_width" },
+    "455": { "description_layout": "full_width" },
+    "480": { "description_layout": "full_width" },
+    "481": { "description_layout": "full_width" }
   }
 }
